@@ -1,9 +1,11 @@
 import json
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 import pytest
 
 from datahub.ingestion.run.pipeline import Pipeline
+from datahub.ingestion.source.sigma.config import SigmaSourceReport
 from datahub.testing import mce_helpers
 
 
@@ -1031,6 +1033,7 @@ def test_dm_personal_folder_ingest_shared_entities_false(tmp_path, requests_mock
     pipeline.run()
 
     report = pipeline.source.get_report()
+    assert isinstance(report, SigmaSourceReport)
     dropped = [str(e) for e in report.data_models.dropped_entities]
     assert any(dm_id in d for d in dropped), (
         f"Expected personal-folder DM {dm_id} to be dropped; dropped list: {dropped}"
@@ -1134,6 +1137,7 @@ def test_dm_warehouse_table_upstream_warning(tmp_path, requests_mock):
     pipeline.run()
 
     report = pipeline.source.get_report()
+    assert isinstance(report, SigmaSourceReport)
     assert report.skipped_warehouse_table_upstreams >= 1, (
         f"Expected skipped_warehouse_table_upstreams >= 1; got {report.skipped_warehouse_table_upstreams}"
     )
@@ -1337,7 +1341,9 @@ def _make_dm_overrides(
     return overrides
 
 
-def _run_pipeline(tmp_path, requests_mock, override_data: dict, filename: str) -> tuple:
+def _run_pipeline(
+    tmp_path: Path, requests_mock: Any, override_data: Dict, filename: str
+) -> Tuple[SigmaSourceReport, List[Any]]:
     register_mock_api(request_mock=requests_mock, override_data=override_data)
     output_path = str(tmp_path / filename)
     pipeline = Pipeline.create(
@@ -1356,8 +1362,10 @@ def _run_pipeline(tmp_path, requests_mock, override_data: dict, filename: str) -
     )
     pipeline.run()
     pipeline.raise_from_status()
-    emitted = json.loads(open(output_path).read())
-    return pipeline.source.get_report(), emitted
+    emitted: List[Any] = json.loads(open(output_path).read())
+    report = pipeline.source.get_report()
+    assert isinstance(report, SigmaSourceReport)
+    return report, emitted
 
 
 @pytest.mark.integration
